@@ -6,12 +6,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.example</groupId>
-    <artifactId>democyber</artifactId>
+    <artifactId>devsecops-release-gate</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <name>democyber</name>
-    <description>Mini Spring Boot Hello App</description>
+    <name>DevSecOps Release Gate</name>
+    <description>DevSecOps release readiness dashboard</description>
 
     <parent>
         <groupId>org.springframework.boot</groupId>

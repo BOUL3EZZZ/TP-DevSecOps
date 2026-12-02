@@ -1,67 +1,113 @@
-name: CI/CD - democyber
-# Trigger the workflow on push or pull request to main
+name: DevSecOps Release Gate
 on:
-    push:
-      branches: [ main ]
-    pull_request:
-      branches: [ main ]
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
-  build-and-deploy:
+  tests:
+    name: Tests
     runs-on: ubuntu-latest
-    env:
-      DOCKER_IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/democyber:latest
     steps:
-      # Checkout the code
       - name: Checkout repository
-        uses: actions/checkout@v3
-      # Install Java
+        uses: actions/checkout@v4
       - name: Set up JDK 21
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
-      # Login Docker Hub
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      # Build Docker image
-      - name: Build Docker image
-        run: docker build -t $DOCKER_IMAGE_NAME .
-      #Tivy scan
-      - name: Build Docker image
-        run: docker build -t democyber:latest .
+          cache: maven
+      - name: Run tests and package
+        run: mvn -B clean verify
 
-      - name: Scan Docker image with Trivy
+  secret_scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository with Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+  image_scan:
+    name: Container build and scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build --tag devsecops-release-gate:${{ github.sha }} .
+      - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: democyber:latest
-          format: 'table'
+          image-ref: devsecops-release-gate:${{ github.sha }}
+          format: table
           exit-code: '1'
           severity: 'CRITICAL,HIGH'
 
-        # Compile Java code
-      - name: Compile Java
-        run: mvn compile
-      # Build Maven
-      - name: Build Java project with Maven
-        run: mvn clean package
-      # Gitleaks scan (before compilation)
-      - name: Run Gitleaks scan
-        uses: zricethezav/gitleaks-action@v2
-      # Upload the Gitleaks report
-      - name: Upload Gitleaks report
-        uses: actions/upload-artifact@v4
-        with:
-          name: gitleaks-report
-          path: results.sarif
-      # Run SonarCloud scan
+  sonar:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    env:
+      SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}
+      SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: SonarCloud Scan
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_ORGANIZATION != '' && env.SONAR_PROJECT_KEY != '' }}
         uses: SonarSource/sonarcloud-github-action@master
         with:
           projectBaseDir: .
           args: >
-            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
-            -Dsonar.login=${{ secrets.SONAR_TOKEN }}
+            -Dsonar.organization=${{ env.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
+            -Dsonar.token=${{ env.SONAR_TOKEN }}
+      - name: Explain skipped scan
+        if: ${{ env.SONAR_TOKEN == '' || env.SONAR_ORGANIZATION == '' || env.SONAR_PROJECT_KEY == '' }}
+        run: echo "SonarCloud skipped; configure SONAR_ORGANIZATION, SONAR_PROJECT_KEY, and SONAR_TOKEN to enable it."
+
+  release_gate:
+    name: Release gate
+    if: always()
+    needs: [ tests, secret_scan, image_scan, sonar ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate required checks
+        env:
+          TESTS_RESULT: ${{ needs.tests.result }}
+          SECRETS_RESULT: ${{ needs.secret_scan.result }}
+          IMAGE_RESULT: ${{ needs.image_scan.result }}
+          SONAR_RESULT: ${{ needs.sonar.result }}
+        run: |
+          {
+            echo "## Release gate"
+            echo
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Tests | $TESTS_RESULT |"
+            echo "| Secret scan | $SECRETS_RESULT |"
+            echo "| Image scan | $IMAGE_RESULT |"
+            echo "| SonarCloud | $SONAR_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$TESTS_RESULT" != "success" ] || \
+             [ "$SECRETS_RESULT" != "success" ] || \
+             [ "$IMAGE_RESULT" != "success" ] || \
+             { [ "$SONAR_RESULT" != "success" ] && [ "$SONAR_RESULT" != "skipped" ]; }; then
+            echo "Release blocked: one or more required checks did not pass."
+            exit 1
+          fi
+
+          echo "Release gate passed."
