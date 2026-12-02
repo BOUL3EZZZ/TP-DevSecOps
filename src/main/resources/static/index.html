@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>DevSecOps Release Gate</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="DevSecOps Release Gate home">
+        <span class="brand-mark" aria-hidden="true">RG</span>
+        <span>RELEASE<span class="brand-accent">GATE</span></span>
+      </a>
+      <span class="live-label"><span class="live-dot"></span> LIVE ACTIONS DATA</span>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">DEVSECOPS CONTROL ROOM</p>
+          <h1>Release readiness</h1>
+          <p class="intro-copy">A clear view of the checks protecting each release.</p>
+        </div>
+        <button id="refresh-button" class="refresh-button" type="button">
+          <span aria-hidden="true">↻</span> Refresh
+        </button>
+      </section>
+
+      <section id="notice" class="notice" role="status" aria-live="polite">
+        Connecting to GitHub Actions…
+      </section>
+
+      <section class="summary-grid" aria-label="Latest workflow summary">
+        <article class="panel gate-panel">
+          <p class="panel-label">RELEASE GATE</p>
+          <div class="gate-status">
+            <span id="gate-indicator" class="status-indicator pending"></span>
+            <h2 id="gate-status">Loading</h2>
+          </div>
+          <p id="gate-detail" class="muted">Checking the latest workflow run.</p>
+        </article>
+        <article class="panel">
+          <p class="panel-label">LATEST RUN</p>
+          <p id="run-number" class="metric-value">—</p>
+          <p id="run-meta" class="muted">Waiting for run data</p>
+        </article>
+        <article class="panel">
+          <p class="panel-label">REPOSITORY</p>
+          <p id="repository" class="metric-value repository-value">—</p>
+          <p id="last-updated" class="muted">Last updated: —</p>
+        </article>
+      </section>
+
+      <section class="panel checks-panel">
+        <div class="section-heading">
+          <div>
+            <p class="panel-label">PIPELINE</p>
+            <h2>Security checks</h2>
+          </div>
+          <span id="check-count" class="count-label">— checks</span>
+        </div>
+        <div id="checks-list" class="checks-list">
+          <p class="muted">Check statuses will appear here.</p>
+        </div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="section-heading">
+          <div>
+            <p class="panel-label">ACTIVITY</p>
+            <h2>Recent runs</h2>
+          </div>
+          <span class="count-label">Last 5</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Run</th>
+                <th scope="col">Branch</th>
+                <th scope="col">Event</th>
+                <th scope="col">Status</th>
+                <th scope="col">Started</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr><td class="empty-row" colspan="5">No run data loaded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>DEVSECOPS RELEASE GATE</span>
+      <span>Checks are read from this repository’s GitHub Actions workflow.</span>
+    </footer>
+  </div>
+</body>
+</html>
