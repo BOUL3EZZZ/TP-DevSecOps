@@ -1,101 +1,53 @@
-# DevSecOps Release Gate
+# Democyber Release Gate Dashboard
 
-Democyber has evolved into a small release-readiness dashboard. It reads the latest GitHub Actions run for this repository and shows the release gate, job/step results, and recent runs. The pipeline blocks the gate when tests, the secret scan, or the container scan fail.
+## What this project does
 
-## Requirements
+This project is a small dashboard for the `BOUL3EZZZ/TP-DevSecOps` GitHub repository. It shows recent GitHub Actions runs, the latest run, and the status of its jobs and steps.
 
-- JDK 17 or newer and Apache Maven 3.6.3 or newer to run and test locally.
-- Docker Desktop on Windows/macOS, or Docker Engine with the Compose plugin on Linux, to build and run the container or monitoring stack.
-- Network access to the GitHub REST API.
+The Spring Boot application reads this information from the GitHub REST API. GitHub Actions runs the checks: Maven tests, Gitleaks secret scanning, and a Trivy container scan. The release gate blocks publishing if a required check fails. After a successful push to `main`, the workflow publishes the same scanned image to Docker Hub as `democyber`.
 
-For a public repository, the dashboard works without a token. For a private repository, use a fine-grained GitHub token with read-only **Actions** permission (and repository metadata read access). Never commit the token.
+Tools used: Java, Spring Boot, Maven, GitHub Actions, Gitleaks, Trivy, Docker, and Docker Hub. SonarCloud is optional. Prometheus and Grafana are available for optional monitoring.
 
-## Clone the project
+## Open the project
+
+You need Git, JDK 17 or newer, Maven 3.6.3 or newer, and internet access. Docker is needed only for the optional Docker and monitoring steps.
+
+Clone the repository and enter its folder:
 
 ```shell
 git clone https://github.com/BOUL3EZZZ/TP-DevSecOps.git
 cd TP-DevSecOps
 ```
 
-Or download the repository ZIP from GitHub, extract it, and open a terminal in the extracted project folder.
+Run the tests:
 
-## Run locally
-
-Run the tests and package the application:
-
-```shell
 mvn -B clean verify
-```
 
 Start the dashboard:
 
-```shell
 mvn spring-boot:run
-```
 
-Open <http://localhost:8080/>. The dashboard reads `BOUL3EZZZ/TP-DevSecOps` and workflow file `ci.yml` by default. It queries GitHub when the page loads or when **Refresh** is clicked.
+Open <http://localhost:8080/> in your browser. The default configuration uses this public GitHub repository, so no GitHub token is needed. Stop the application with `Ctrl+C`.
 
-To select another repository or workflow:
+## Optional: run with Docker
 
-PowerShell:
-
-```powershell
-$env:GITHUB_REPOSITORY = "owner/repository"
-$env:GITHUB_WORKFLOW_FILE = "ci.yml"
-$env:GITHUB_TOKEN = "your-read-only-token"
-mvn spring-boot:run
-```
-
-macOS/Linux:
+Stop the Maven application first if it is using port 8080. Build and run the local image:
 
 ```shell
-export GITHUB_REPOSITORY="owner/repository"
-export GITHUB_WORKFLOW_FILE="ci.yml"
-export GITHUB_TOKEN="your-read-only-token"
-mvn spring-boot:run
+docker build -t democyber:local .
+docker run --rm -p 8080:8080 democyber:local
 ```
 
-For the public default repository, omit `GITHUB_TOKEN`. Stop the application with `Ctrl+C`.
-
-## Run in Docker
-
-Build the image:
+Open <http://localhost:8080/>. To run the image published on Docker Hub, replace `YOUR_DOCKERHUB_USERNAME` with your Docker Hub username:
 
 ```shell
-docker build -t devsecops-release-gate:local .
+docker pull YOUR_DOCKERHUB_USERNAME/democyber:latest
+docker run --rm -p 8080:8080 YOUR_DOCKERHUB_USERNAME/democyber:latest
 ```
 
-Run it:
+## Optional: monitoring
 
-```shell
-docker run --rm --name release-gate -p 8080:8080 devsecops-release-gate:local
-```
-
-The container uses the public repository by default and does not need host Java or Maven installed. For a private repository, pass `GITHUB_REPOSITORY` and `GITHUB_TOKEN` as environment variables to the container; do not put tokens in the Dockerfile or image.
-
-## Pipeline and release gate
-
-The GitHub Actions workflow runs separate jobs for:
-
-1. Maven tests and packaging.
-2. Gitleaks secret scanning.
-3. Building the container once and scanning that image with Trivy.
-4. SonarCloud analysis, when its repository secrets are configured.
-5. A release-gate job that blocks success if tests, Gitleaks, or Trivy fail.
-6. Publishing the same scanned image to Docker Hub after all checks pass on `main`.
-
-To publish images, use your existing Docker Hub repository named `democyber` (under the same account as `DOCKERHUB_USERNAME`) and add these GitHub Actions repository secrets:
-
-- `DOCKERHUB_USERNAME`: your Docker Hub username.
-- `DOCKERHUB_TOKEN`: a Docker Hub access token.
-
-The workflow publishes both the commit SHA tag and `latest` only after a push to `main` passes the release gate. Pull requests do not publish images. Configure these repository secrets to enable SonarCloud: `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY`, and `SONAR_TOKEN`. SonarCloud is optional; the required checks still gate a release when it is not configured. The workflow publishes a container image but does not deploy or run the application.
-
-The dashboard only reads workflow status and job/step names from GitHub; it does not display secret values or scan arbitrary repositories. GitHub’s unauthenticated API rate limit applies when no token is configured.
-
-## Monitoring
-
-Start the application first. Then, from the project root, run:
+Keep the application running. In another terminal, start Prometheus and Grafana:
 
 ```shell
 docker compose -f Monitoring/docker-compose.yml up -d
@@ -104,12 +56,23 @@ docker compose -f Monitoring/docker-compose.yml up -d
 - Prometheus: <http://localhost:9090/>
 - Grafana: <http://localhost:3001/> (demo login: `admin` / `admin`)
 - Application health: <http://localhost:8080/actuator/health>
-- Prometheus metrics: <http://localhost:8080/actuator/prometheus>
+- Application metrics: <http://localhost:8080/actuator/prometheus>
 
-Check **Status → Targets** in Prometheus and confirm the `TP-DevSecOps` target is **UP**. Stop the monitoring services with:
+Stop the monitoring services:
 
 ```shell
 docker compose -f Monitoring/docker-compose.yml down
 ```
 
-The default Grafana credentials are for local demonstration only.
+## What to show during the presentation
+
+1. **Dashboard:** Open <http://localhost:8080/> and show the latest run and its jobs.
+   - Say: "The dashboard gets live workflow information from the GitHub API."
+2. **GitHub Actions:** Open the successful workflow run and show the tests, secret scan, image scan, and release gate.
+   - Say: "The release gate allows publishing only when the required checks pass."
+3. **Docker Hub:** Show the `democyber` repository and its `latest` and commit-SHA tags.
+   - Say: "The workflow publishes the same container image that passed the Trivy scan, after a successful push to `main`."
+4. **Optional monitoring:** Show the Prometheus target and Grafana dashboard.
+   - Say: "Prometheus collects application metrics, and Grafana displays them."
+
+Docker Hub publishing requires the GitHub Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. SonarCloud can be enabled with `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY`, and `SONAR_TOKEN`; it is optional.
