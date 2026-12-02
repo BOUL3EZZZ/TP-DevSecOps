@@ -1,15 +1,18 @@
 name: DevSecOps Release Gate
+# GitHub Actions: Start for changes to main or when manually requested.
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+# GitHub Actions permissions: Allow read access to repository content and pull requests.
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
+  # Maven: Compile the application, run tests, and package it.
   tests:
     name: Tests
     runs-on: ubuntu-latest
@@ -25,6 +28,7 @@ jobs:
       - name: Run tests and package
         run: mvn -B clean verify
 
+  # Gitleaks: Scan the repository for accidentally committed secrets.
   secret_scan:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -39,6 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: 'false'
 
+  # Docker and Trivy: Build the container image and scan for critical or high vulnerabilities.
   image_scan:
     name: Container build and scan
     runs-on: ubuntu-latest
@@ -65,6 +70,7 @@ jobs:
           path: release-gate-image.tar
           retention-days: 1
 
+  # SonarCloud: Run optional static analysis when configured.
   sonar:
     name: Static analysis
     runs-on: ubuntu-latest
@@ -87,6 +93,7 @@ jobs:
         if: ${{ env.SONAR_TOKEN == '' || env.SONAR_ORGANIZATION == '' || env.SONAR_PROJECT_KEY == '' }}
         run: echo "SonarCloud skipped; configure SONAR_ORGANIZATION, SONAR_PROJECT_KEY, and SONAR_TOKEN to enable it."
 
+  # GitHub Actions and Bash: Summarize check results and block release if required checks fail.
   release_gate:
     name: Release gate
     if: always()
@@ -121,6 +128,7 @@ jobs:
 
           echo "Release gate passed."
 
+  # Docker Hub: Publish the already-scanned image after a successful push to main.
   publish:
     name: Publish image to Docker Hub
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release_gate.result == 'success'
