@@ -21,15 +21,11 @@ cd TP-DevSecOps
 
 Run the tests:
 
-```shell
 mvn -B clean verify
-```
 
 Start the dashboard:
 
-```shell
 mvn spring-boot:run
-```
 
 Open <http://localhost:8080/> in your browser. The default configuration uses this public GitHub repository, so no GitHub token is needed. Stop the application with `Ctrl+C`.
 
