@@ -54,6 +54,16 @@ jobs:
           format: table
           exit-code: '1'
           severity: 'CRITICAL,HIGH'
+      - name: Save scanned image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save --output release-gate-image.tar devsecops-release-gate:${{ github.sha }}
+      - name: Upload scanned image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-gate-image
+          path: release-gate-image.tar
+          retention-days: 1
 
   sonar:
     name: Static analysis
@@ -110,3 +120,40 @@ jobs:
           fi
 
           echo "Release gate passed."
+
+  publish:
+    name: Publish image to Docker Hub
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release_gate.result == 'success'
+    needs: [ tests, secret_scan, image_scan, sonar, release_gate ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download scanned image
+        uses: actions/download-artifact@v4
+        with:
+          name: release-gate-image
+      - name: Load scanned image
+        run: docker load --input release-gate-image.tar
+      - name: Check Docker Hub credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets."
+            exit 1
+          fi
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Tag and publish verified image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          image="$DOCKERHUB_USERNAME/democyber"
+          docker tag "devsecops-release-gate:$IMAGE_TAG" "$image:$IMAGE_TAG"
+          docker tag "devsecops-release-gate:$IMAGE_TAG" "$image:latest"
+          docker push "$image:$IMAGE_TAG"
+          docker push "$image:latest"

@@ -82,8 +82,14 @@ The GitHub Actions workflow runs separate jobs for:
 3. Building the container once and scanning that image with Trivy.
 4. SonarCloud analysis, when its repository secrets are configured.
 5. A release-gate job that blocks success if tests, Gitleaks, or Trivy fail.
+6. Publishing the same scanned image to Docker Hub after all checks pass on `main`.
 
-Configure these repository secrets to enable SonarCloud: `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY`, and `SONAR_TOKEN`. SonarCloud is optional; the required checks still gate a release when it is not configured. The workflow does not deploy or publish an image.
+To publish images, use your existing Docker Hub repository named `democyber` (under the same account as `DOCKERHUB_USERNAME`) and add these GitHub Actions repository secrets:
+
+- `DOCKERHUB_USERNAME`: your Docker Hub username.
+- `DOCKERHUB_TOKEN`: a Docker Hub access token.
+
+The workflow publishes both the commit SHA tag and `latest` only after a push to `main` passes the release gate. Pull requests do not publish images. Configure these repository secrets to enable SonarCloud: `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY`, and `SONAR_TOKEN`. SonarCloud is optional; the required checks still gate a release when it is not configured. The workflow publishes a container image but does not deploy or run the application.
 
 The dashboard only reads workflow status and job/step names from GitHub; it does not display secret values or scan arbitrary repositories. GitHub’s unauthenticated API rate limit applies when no token is configured.
 
