@@ -73,7 +73,6 @@ jobs:
           args: >
             -Dsonar.organization=${{ env.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
-            -Dsonar.token=${{ env.SONAR_TOKEN }}
       - name: Explain skipped scan
         if: ${{ env.SONAR_TOKEN == '' || env.SONAR_ORGANIZATION == '' || env.SONAR_PROJECT_KEY == '' }}
         run: echo "SonarCloud skipped; configure SONAR_ORGANIZATION, SONAR_PROJECT_KEY, and SONAR_TOKEN to enable it."
